@@ -306,7 +306,10 @@ func (s *Service) UpdateDataSource(ctx context.Context, cmd *datasources.UpdateD
 				OrgID: cmd.OrgID,
 			}
 			exist, err := s.SQLStore.GetDataSource(ctx, query)
-			if exist != nil {
+			// LOGZ.IO GRAFANA CHANGE :: MySQL compares names without case, so a rename that only changes
+			// letter case finds the datasource itself
+			if exist != nil && exist.ID != dataSource.ID {
+				// LOGZ.IO GRAFANA CHANGE :: End
 				return datasources.ErrDataSourceNameExists
 			}
 
