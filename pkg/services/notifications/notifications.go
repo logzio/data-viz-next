@@ -58,6 +58,7 @@ func ProvideService(bus bus.Bus, cfg *setting.Cfg, mailer Mailer, store TempUser
 		mailer:       mailer,
 		store:        store,
 	}
+	logzioWebhookTransport.setDialExemptURLs(cfg.UnifiedAlerting.LogzioWebhookDialExemptURLs) // LOGZ.IO GRAFANA CHANGE :: Shared dialer for contact point clients
 
 	ns.Bus.AddEventListener(ns.signUpStartedHandler)
 	ns.Bus.AddEventListener(ns.signUpCompletedHandler)

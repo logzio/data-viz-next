@@ -127,6 +127,8 @@ type UnifiedAlertingSettings struct {
 	StatePeriodicSaveInterval time.Duration
 	RulesPerRuleGroupLimit    int64
 	LogzioAlertsRouterUrl     string // LOGZ.IO GRAFANA CHANGE :: DEV-43744 Add logzio notification route
+	// LOGZ.IO GRAFANA CHANGE :: Shared dialer for contact point clients
+	LogzioWebhookDialExemptURLs []string
 }
 
 // RemoteAlertmanagerSettings contains the configuration needed
@@ -365,6 +367,8 @@ func (cfg *Cfg) ReadUnifiedAlertingSettings(iniFile *ini.File) error {
 	// LOGZ.IO GRAFANA CHANGE :: End
 
 	uaCfg.LogzioAlertsRouterUrl = ua.Key("logzio_alerts_route_url").MustString(logzioDefaultAlertsRouterUrl) // LOGZ.IO GRAFANA CHANGE :: DEV-43744 Add logzio notification route
+	// LOGZ.IO GRAFANA CHANGE :: Shared dialer for contact point clients
+	uaCfg.LogzioWebhookDialExemptURLs = util.SplitString(ua.Key("logzio_webhook_dial_exempt_urls").MustString(""))
 
 	// if the unified alerting options equal the defaults, apply the respective legacy one
 	uaEvaluationTimeout, err := gtime.ParseDuration(valueAsString(ua, "evaluation_timeout", evaluatorDefaultEvaluationTimeout.String()))
