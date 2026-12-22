@@ -1207,6 +1207,7 @@ type mockNotificationChannel struct {
 
 func newMockNotificationChannel(t *testing.T, grafanaListedAddr string) *mockNotificationChannel {
 	// Spin up a separate webserver to receive notifications emitted by Grafana.
+	t.Cleanup(receivers.AllowAnyDestinationForTesting()) // LOGZ.IO GRAFANA CHANGE :: Shared dialer for contact point clients
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 

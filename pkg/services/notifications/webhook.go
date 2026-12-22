@@ -44,7 +44,7 @@ var netTransport = &http.Transport{
 }
 var netClient WebhookClient = &http.Client{
 	Timeout:   time.Second * 30,
-	Transport: netTransport,
+	Transport: logzioWebhookTransport, // LOGZ.IO GRAFANA CHANGE :: Shared dialer for contact point clients
 }
 
 func (ns *NotificationService) sendWebRequestSync(ctx context.Context, webhook *Webhook) error {
