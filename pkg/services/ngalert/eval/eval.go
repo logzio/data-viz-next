@@ -326,7 +326,8 @@ func buildDatasourceHeaders(ctx context.Context) map[string]string {
 		}
 	}
 
-	logger.Debug("Added following headers to request", "headers", headers, "rule_uid", key.UID, "org_id", key.OrgID)
+	// LOGZ.IO GRAFANA CHANGE :: APPZ-4199 - log header names, never values
+	logger.Debug("Added following headers to request", "headerNames", m.LoggableHeaderNames(headers), "logzIoRequestId", headers[m.LogzioInternalRequestIdHeaderName], "rule_uid", key.UID, "org_id", key.OrgID)
 	// LOGZ.IO GRAFANA CHANGE :: End
 
 	return headers

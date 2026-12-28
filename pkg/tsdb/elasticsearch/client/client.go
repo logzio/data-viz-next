@@ -171,7 +171,9 @@ func (c *baseClientImpl) executeRequest(method, uriPath, uriQuery string, body [
 	req.Header = c.logzIoHeaders.GetDatasourceQueryHeaders(req.Header) // LOGZ.IO GRAFANA CHANGE :: DEV-43883 Support external alert evaluation
 
 	req.Header.Set("Content-Type", "application/json") // LOGZ.IO GRAFANA CHANGE :: DEV-43744 use application/json to interact with query-service
-	c.logger.Debug("request details", "headers", req.Header, "url", req.URL.String())
+	// LOGZ.IO GRAFANA CHANGE :: APPZ-4199 - log header names, never values
+	c.logger.Debug("request details", "headerNames", models.LoggableHeaderNames(req.Header), "logzIoRequestId", req.Header.Get(models.LogzioInternalRequestIdHeaderName), "url", req.URL.String())
+	// LOGZ.IO GRAFANA CHANGE :: End
 	//nolint:bodyclose
 	resp, err := c.ds.HTTPClient.Do(req)
 	if err != nil {

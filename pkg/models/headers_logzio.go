@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"sort"
 )
 
 const LogzioRequestIdHeaderName string = "x-request-id"
@@ -53,6 +54,18 @@ func (logzioHeaders *LogzIoHeaders) GetDatasourceQueryHeaders(grafanaGeneratedHe
 	}
 
 	return datasourceRequestHeaders
+}
+
+// LOGZ.IO GRAFANA CHANGE :: APPZ-4199 - log header names, never values
+// LoggableHeaderNames returns the sorted names of the headers, without their values.
+// Header values carry User-Context (session token, user name), so log only this.
+func LoggableHeaderNames[V any](headers map[string]V) []string {
+	names := make([]string, 0, len(headers))
+	for name := range headers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }
 
 // LOGZ.IO GRAFANA CHANGE :: end

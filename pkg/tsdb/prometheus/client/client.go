@@ -177,7 +177,8 @@ func createRequest(ctx context.Context, method string, u *url.URL, bodyReader io
 		request.Header.Set("Query-Source", "GRAFANA")
 	}
 
-	logger.Debug("created request", "headers", request.Header, "url", request.URL)
+	// LOGZ.IO GRAFANA CHANGE :: APPZ-4199 - log header names, never values
+	logger.Debug("created request", "headerNames", m.LoggableHeaderNames(request.Header), "logzIoRequestId", request.Header.Get(m.LogzioInternalRequestIdHeaderName), "url", request.URL)
 	// LOGZ.IO GRAFANA CHANGE :: End
 
 	return request, nil
