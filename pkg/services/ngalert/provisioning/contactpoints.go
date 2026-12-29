@@ -234,12 +234,20 @@ func (ecp *ContactPointService) UpdateContactPoint(ctx context.Context, orgID in
 	if err != nil {
 		return fmt.Errorf("%w: %s", ErrValidation, err.Error())
 	}
+	var keptSecrets []string // LOGZ.IO GRAFANA CHANGE :: APPZ-4222 - re-enter secrets when a contact point address changes
 	for _, secretKey := range secretKeys {
 		secretValue := contactPoint.Settings.Get(secretKey).MustString()
 		if secretValue == apimodels.RedactedValue {
 			contactPoint.Settings.Set(secretKey, rawContactPoint.Settings.Get(secretKey).MustString())
+			keptSecrets = append(keptSecrets, secretKey) // LOGZ.IO GRAFANA CHANGE :: APPZ-4222 - re-enter secrets when a contact point address changes
 		}
 	}
+
+	// LOGZ.IO GRAFANA CHANGE :: APPZ-4222 - re-enter secrets when a contact point address changes (CVE-2025-12141)
+	if err := checkProtectedFields(rawContactPoint, contactPoint, keptSecrets); err != nil {
+		return fmt.Errorf("%w: %s", ErrValidation, err.Error())
+	}
+	// LOGZ.IO GRAFANA CHANGE :: End
 
 	// validate merged values
 	if err := ValidateContactPoint(ctx, contactPoint, ecp.encryptionService.GetDecryptedValue); err != nil {

@@ -111,6 +111,12 @@ func (c *alertmanagerCrypto) LoadSecureSettings(ctx context.Context, orgId int64
 				return UnknownReceiverError{UID: gr.UID}
 			}
 
+			// LOGZ.IO GRAFANA CHANGE :: APPZ-4222 - re-enter secrets when a contact point address changes (CVE-2025-12141)
+			if err := c.checkProtectedFields(gr, cgmr); err != nil {
+				return err
+			}
+			// LOGZ.IO GRAFANA CHANGE :: End
+
 			// Frontend sends only the secure settings that have to be updated
 			// Therefore we have to copy from the last configuration only those secure settings not included in the request
 			for key, encryptedValue := range cgmr.SecureSettings {

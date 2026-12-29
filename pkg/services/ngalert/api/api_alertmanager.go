@@ -19,6 +19,7 @@ import (
 	authz "github.com/grafana/grafana/pkg/services/ngalert/accesscontrol"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier"
+	"github.com/grafana/grafana/pkg/services/ngalert/notifier/channels_config" // LOGZ.IO GRAFANA CHANGE :: APPZ-4222 - re-enter secrets when a contact point address changes
 	"github.com/grafana/grafana/pkg/services/ngalert/store"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/util"
@@ -285,6 +286,12 @@ func (srv AlertmanagerSrv) RoutePostAlertingConfig(c *contextmodel.ReqContext, b
 	if errors.As(err, &unknownReceiverError) {
 		return ErrResp(http.StatusBadRequest, unknownReceiverError, "")
 	}
+	// LOGZ.IO GRAFANA CHANGE :: APPZ-4222 - re-enter secrets when a contact point address changes (CVE-2025-12141)
+	var secretReentryErr channels_config.SecretReentryRequiredError
+	if errors.As(err, &secretReentryErr) {
+		return ErrResp(http.StatusBadRequest, secretReentryErr, "")
+	}
+	// LOGZ.IO GRAFANA CHANGE :: End
 	var configRejectedError notifier.AlertmanagerConfigRejectedError
 	if errors.As(err, &configRejectedError) {
 		return ErrResp(http.StatusBadRequest, configRejectedError, "")
@@ -318,6 +325,12 @@ func (srv AlertmanagerSrv) RoutePostTestReceivers(c *contextmodel.ReqContext, bo
 		if errors.As(err, &unknownReceiverError) {
 			return ErrResp(http.StatusBadRequest, err, "")
 		}
+		// LOGZ.IO GRAFANA CHANGE :: APPZ-4222 - re-enter secrets when a contact point address changes (CVE-2025-12141)
+		var secretReentryErr channels_config.SecretReentryRequiredError
+		if errors.As(err, &secretReentryErr) {
+			return ErrResp(http.StatusBadRequest, secretReentryErr, "")
+		}
+		// LOGZ.IO GRAFANA CHANGE :: End
 		return ErrResp(http.StatusInternalServerError, err, "failed to post process Alertmanager configuration")
 	}
 

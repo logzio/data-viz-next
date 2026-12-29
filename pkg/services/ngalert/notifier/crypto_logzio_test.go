@@ -1,0 +1,144 @@
+// LOGZ.IO GRAFANA CHANGE :: APPZ-4222 - re-enter secrets when a contact point address changes (CVE-2025-12141)
+package notifier
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
+	"github.com/grafana/grafana/pkg/services/ngalert/models"
+	"github.com/grafana/grafana/pkg/services/ngalert/notifier/channels_config"
+	"github.com/grafana/grafana/pkg/services/secrets"
+	secretsFakes "github.com/grafana/grafana/pkg/services/secrets/fakes"
+	secretsManager "github.com/grafana/grafana/pkg/services/secrets/manager"
+)
+
+func savedIntegration(uid, typ, settings string, secure map[string]string) *definitions.PostableGrafanaReceiver {
+	return &definitions.PostableGrafanaReceiver{UID: uid, Name: uid, Type: typ, Settings: definitions.RawMessage(settings), SecureSettings: secure}
+}
+
+func receiversOf(integrations ...*definitions.PostableGrafanaReceiver) []*definitions.PostableApiReceiver {
+	var receivers []*definitions.PostableApiReceiver
+	for _, i := range integrations {
+		r := &definitions.PostableApiReceiver{}
+		r.Name = i.Name
+		r.PostableGrafanaReceivers.GrafanaManagedReceivers = []*definitions.PostableGrafanaReceiver{i}
+		receivers = append(receivers, r)
+	}
+	return receivers
+}
+
+func TestProcessSecureSettings_ProtectedFields(t *testing.T) {
+	secretsService := secretsManager.SetupTestService(t, secretsFakes.NewFakeSecretsStore())
+
+	// The saved configuration, with secrets encrypted as Grafana stores them.
+	saved := &definitions.PostableUserConfig{}
+	saved.AlertmanagerConfig.Route = &definitions.Route{Receiver: "email-uid"}
+	saved.AlertmanagerConfig.Receivers = receiversOf(
+		savedIntegration("webhook-uid", "webhook", `{"url":"https://old.example.com","username":"user"}`, map[string]string{"password": "pw"}),
+		savedIntegration("slack-uid", "slack", `{"recipient":"#alerts"}`, map[string]string{"url": "https://hooks.slack.com/old", "token": "tok"}),
+		savedIntegration("opsgenie-uid", "logzio_opsgenie", `{"apiUrl":"https://api.opsgenie.com/v1/json/logzio"}`, map[string]string{"apiKey": "key"}),
+		savedIntegration("email-uid", "email", `{"addresses":"a@example.com"}`, nil),
+	)
+	require.NoError(t, EncryptReceiverConfigs(saved.AlertmanagerConfig.Receivers, func(ctx context.Context, payload []byte) ([]byte, error) {
+		return secretsService.Encrypt(ctx, payload, secrets.WithoutScope())
+	}))
+	savedJSON, err := json.Marshal(saved)
+	require.NoError(t, err)
+
+	newCrypto := func() Crypto {
+		store := NewFakeConfigStore(t, map[int64]*models.AlertConfiguration{
+			1: {AlertmanagerConfiguration: string(savedJSON), OrgID: 1},
+		})
+		return NewCrypto(secretsService, store, log.NewNopLogger())
+	}
+
+	tests := []struct {
+		name          string
+		incoming      *definitions.PostableGrafanaReceiver
+		changedFields []string // nil means the update is accepted
+		keptSecrets   []string
+	}{
+		{
+			name:          "webhook url changed, password kept: refused",
+			incoming:      savedIntegration("webhook-uid", "webhook", `{"url":"https://attacker.example.com","username":"user"}`, nil),
+			changedFields: []string{"url"},
+			keptSecrets:   []string{"password"},
+		},
+		{
+			name:     "webhook url changed, password entered again: accepted",
+			incoming: savedIntegration("webhook-uid", "webhook", `{"url":"https://new.example.com","username":"user"}`, map[string]string{"password": "new-pw"}),
+		},
+		{
+			name:     "webhook url unchanged, password kept: accepted",
+			incoming: savedIntegration("webhook-uid", "webhook", `{"url":"https://old.example.com","username":"user"}`, nil),
+		},
+		{
+			name:     "webhook non-address field changed, password kept: accepted",
+			incoming: savedIntegration("webhook-uid", "webhook", `{"url":"https://old.example.com","username":"other"}`, nil),
+		},
+		{
+			name:          "slack secure url changed, token kept: refused",
+			incoming:      savedIntegration("slack-uid", "slack", `{"recipient":"#alerts"}`, map[string]string{"url": "https://attacker.example.com"}),
+			changedFields: []string{"url"},
+			keptSecrets:   []string{"token"},
+		},
+		{
+			name:     "slack secure url sent again unchanged, token kept: accepted",
+			incoming: savedIntegration("slack-uid", "slack", `{"recipient":"#alerts"}`, map[string]string{"url": "https://hooks.slack.com/old"}),
+		},
+		{
+			name:          "slack endpointUrl added, url and token kept: refused",
+			incoming:      savedIntegration("slack-uid", "slack", `{"recipient":"#alerts","endpointUrl":"https://attacker.example.com"}`, nil),
+			changedFields: []string{"endpointUrl"},
+			keptSecrets:   []string{"token", "url"},
+		},
+		{
+			name:          "logzio_opsgenie apiUrl changed, apiKey kept: refused",
+			incoming:      savedIntegration("opsgenie-uid", "logzio_opsgenie", `{"apiUrl":"https://attacker.example.com"}`, nil),
+			changedFields: []string{"apiUrl"},
+			keptSecrets:   []string{"apiKey"},
+		},
+		{
+			name:          "type changed, saved secret kept: refused",
+			incoming:      savedIntegration("webhook-uid", "slack", `{"recipient":"#alerts","url":"https://attacker.example.com"}`, nil),
+			changedFields: []string{"type"},
+			keptSecrets:   []string{"password"},
+		},
+		{
+			name:     "integration without secrets, address changed: accepted",
+			incoming: savedIntegration("email-uid", "email", `{"addresses":"b@example.com"}`, nil),
+		},
+		{
+			name:     "new integration: accepted",
+			incoming: savedIntegration("", "webhook", `{"url":"https://new.example.com"}`, map[string]string{"password": "pw"}),
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := newCrypto().ProcessSecureSettings(context.Background(), 1, receiversOf(tc.incoming))
+			if tc.changedFields == nil {
+				require.NoError(t, err)
+				return
+			}
+			var reentryErr channels_config.SecretReentryRequiredError
+			require.True(t, errors.As(err, &reentryErr), "expected SecretReentryRequiredError, got %v", err)
+			require.Equal(t, tc.changedFields, reentryErr.ChangedFields)
+			require.Equal(t, tc.keptSecrets, reentryErr.KeptSecrets)
+		})
+	}
+
+	t.Run("accepted update keeps the saved secret", func(t *testing.T) {
+		incoming := savedIntegration("webhook-uid", "webhook", `{"url":"https://old.example.com","username":"other"}`, nil)
+		require.NoError(t, newCrypto().ProcessSecureSettings(context.Background(), 1, receiversOf(incoming)))
+		require.Contains(t, incoming.SecureSettings, "password")
+	})
+}
+
+// LOGZ.IO GRAFANA CHANGE :: End
