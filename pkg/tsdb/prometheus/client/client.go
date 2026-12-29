@@ -3,8 +3,7 @@ package client
 import (
 	"bytes"
 	"context"
-	"github.com/grafana/grafana/pkg/infra/log" // LOGZ.IO GRAFANA CHANGE :: DEV-43889 - Add headers for logzio datasources support
-	m "github.com/grafana/grafana/pkg/models"  // LOGZ.IO GRAFANA CHANGE :: DEV-43889 - Add headers for logzio datasources support
+	m "github.com/grafana/grafana/pkg/models" // LOGZ.IO GRAFANA CHANGE :: DEV-43889 - Add headers for logzio datasources support
 	"io"
 	"net/http"
 	"net/url"
@@ -168,7 +167,6 @@ func createRequest(ctx context.Context, method string, u *url.URL, bodyReader io
 	}
 
 	// LOGZ.IO GRAFANA CHANGE :: DEV-43889 - Add headers for logzio datasources support
-	logger := log.New(ctx)
 	logzIoHeaders, ok := m.LogzIoHeadersFromContext(ctx)
 	if ok {
 		request.Header = logzIoHeaders.GetDatasourceQueryHeaders(request.Header)
@@ -177,7 +175,7 @@ func createRequest(ctx context.Context, method string, u *url.URL, bodyReader io
 		request.Header.Set("Query-Source", "GRAFANA")
 	}
 
-	logger.Debug("created request", "headers", request.Header, "url", request.URL)
+	// LOGZ.IO GRAFANA CHANGE :: APPZ-4199 - do not log request headers (User-Context holds the user's session token)
 	// LOGZ.IO GRAFANA CHANGE :: End
 
 	return request, nil

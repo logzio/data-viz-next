@@ -326,7 +326,7 @@ func buildDatasourceHeaders(ctx context.Context) map[string]string {
 		}
 	}
 
-	logger.Debug("Added following headers to request", "headers", headers, "rule_uid", key.UID, "org_id", key.OrgID)
+	// LOGZ.IO GRAFANA CHANGE :: APPZ-4199 - do not log request headers (User-Context holds the user's session token)
 	// LOGZ.IO GRAFANA CHANGE :: End
 
 	return headers
