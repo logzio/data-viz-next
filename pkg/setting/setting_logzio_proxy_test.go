@@ -8,10 +8,18 @@ import (
 )
 
 func TestAuthProxyLogzioSecret(t *testing.T) {
-	t.Run("empty by default", func(t *testing.T) {
+	t.Run("empty and not required by default", func(t *testing.T) {
 		cfg := NewCfg()
 		require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../"}))
 		require.Empty(t, cfg.AuthProxyLogzioSecret)
+		require.False(t, cfg.AuthProxyLogzioSecretRequired)
+	})
+
+	t.Run("required set from GF_AUTH_PROXY_LOGZIO_PROXY_SECRET_REQUIRED", func(t *testing.T) {
+		t.Setenv("GF_AUTH_PROXY_LOGZIO_PROXY_SECRET_REQUIRED", "true")
+		cfg := NewCfg()
+		require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../"}))
+		require.True(t, cfg.AuthProxyLogzioSecretRequired)
 	})
 
 	// The key is declared in defaults.ini, so the env override applies.

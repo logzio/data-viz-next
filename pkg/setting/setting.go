@@ -264,6 +264,8 @@ type Cfg struct {
 	AuthProxyHeadersEncoded   bool
 	AuthProxySyncTTL          int
 	AuthProxyLogzioSecret     string // LOGZ.IO GRAFANA CHANGE :: APPZ-4168 - shared secret on the proxy login
+	// LOGZ.IO GRAFANA CHANGE :: APPZ-4168 - shared secret on the proxy login, checked only when this is on
+	AuthProxyLogzioSecretRequired bool
 
 	// OAuth
 	OAuthAutoLogin                bool
@@ -1627,7 +1629,10 @@ func readAuthSettings(iniFile *ini.File, cfg *Cfg) (err error) {
 	}
 
 	cfg.AuthProxyHeadersEncoded = authProxy.Key("headers_encoded").MustBool(false)
-	cfg.AuthProxyLogzioSecret = valueAsString(authProxy, "logzio_proxy_secret", "") // LOGZ.IO GRAFANA CHANGE :: APPZ-4168 - shared secret on the proxy login
+	// LOGZ.IO GRAFANA CHANGE :: APPZ-4168 - shared secret on the proxy login
+	cfg.AuthProxyLogzioSecret = valueAsString(authProxy, "logzio_proxy_secret", "")
+	cfg.AuthProxyLogzioSecretRequired = authProxy.Key("logzio_proxy_secret_required").MustBool(false)
+	// LOGZ.IO GRAFANA CHANGE :: End
 
 	// SSO Settings
 	ssoSettings := iniFile.Section("sso_settings")

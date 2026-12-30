@@ -15,15 +15,16 @@ const LogzioProxySecretHeader = "X-Logz-Grafana-Proxy-Secret"
 
 var errInvalidLogzioProxySecret = errutil.Unauthorized("auth-proxy.invalid-secret")
 
-// hasLogzioProxySecret reports whether the request may use the proxy login: always when no secret is
-// configured, otherwise only when the header holds the configured secret. The values are hashed first,
-// so the comparison takes the same time whatever their lengths.
+// hasLogzioProxySecret reports whether the request may use the proxy login. Until logzio_proxy_secret_required
+// is on, every request may (rollout: the gateway starts sending the header first). Once it is on, only a request
+// whose header holds the configured secret may; with no secret configured, none may. The values are hashed
+// first, so the comparison takes the same time whatever their lengths.
 func (c *Proxy) hasLogzioProxySecret(r *authn.Request) bool {
-	secret := c.cfg.AuthProxyLogzioSecret
-	if secret == "" {
+	if !c.cfg.AuthProxyLogzioSecretRequired {
 		return true
 	}
-	if r.HTTPRequest == nil {
+	secret := c.cfg.AuthProxyLogzioSecret
+	if secret == "" || r.HTTPRequest == nil {
 		return false
 	}
 	got := sha256.Sum256([]byte(r.HTTPRequest.Header.Get(LogzioProxySecretHeader)))
