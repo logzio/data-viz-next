@@ -239,7 +239,7 @@ func (s *Service) CallResource(ctx context.Context, req *backend.CallResourceReq
 	logzIoHeaders := &models.LogzIoHeaders{RequestHeaders: req.Headers}
 	request.Header = logzIoHeaders.GetDatasourceQueryHeaders(request.Header)
 	request.Header.Set("Content-Type", "application/json")
-	logger.Debug("request details", "headers", request.Header, "url", request.URL.String())
+	// LOGZ.IO GRAFANA CHANGE :: APPZ-4199 - do not log request headers (User-Context holds the user's session token)
 	// LOGZ.IO GRAFANA CHANGE :: End
 	response, err := ds.HTTPClient.Do(request)
 	if err != nil {
