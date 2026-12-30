@@ -24,21 +24,21 @@ func checkProtectedFields(saved, incoming apimodels.EmbeddedContactPoint, keptSe
 		return nil
 	}
 
-	// Compare every form of the field (channels_config.FieldForms): the values under any letter case of
-	// the key, as the notifiers read the settings with json.Unmarshal, which ignores letter case.
-	// Secrets are part of the settings here: saved holds them decrypted, incoming after the merge.
-	forms := func(cp apimodels.EmbeddedContactPoint) func(string) string {
-		settings := cp.Settings.MustMap()
+	// Compare the field as the notifier reads it (channels_config.NotifierValue) from the settings JSON
+	// that is saved. Secrets are part of the settings here: saved holds them decrypted, incoming after
+	// the merge of the [REDACTED] values.
+	forms := func(cp apimodels.EmbeddedContactPoint, side string) func(string) string {
+		raw, marshalErr := cp.Settings.MarshalJSON()
 		return func(key string) string {
-			var values []string
-			for _, k := range channels_config.KeysFold(settings, key) {
-				values = append(values, fmt.Sprint(settings[k]))
+			value, err := channels_config.NotifierValue(raw, key)
+			if marshalErr != nil || err != nil {
+				value = fmt.Sprintf("\x00unreadable-%s", side) // counts as a change
 			}
-			return channels_config.FieldForms(values, nil)
+			return channels_config.FieldForms([]string{value}, nil)
 		}
 	}
-	savedValue := forms(saved)
-	incomingValue := forms(incoming)
+	savedValue := forms(saved, "saved")
+	incomingValue := forms(incoming, "incoming")
 	changed := channels_config.ChangedProtectedFields(saved.Type, incoming.Type, savedValue, incomingValue)
 	if len(changed) == 0 {
 		return nil

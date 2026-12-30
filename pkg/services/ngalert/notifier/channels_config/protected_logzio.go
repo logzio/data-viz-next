@@ -4,6 +4,7 @@ package channels_config
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 )
@@ -38,12 +39,11 @@ func GetProtectedFieldsForContactPointType(contactPointType string) []string {
 	return protectedFields[contactPointType]
 }
 
-// FieldForms encodes every form of a protected field, for comparison: the plain setting values and the
-// secret values, each under any letter case of the key (see KeysFold). Comparing all forms does not
-// depend on how a notifier reads the field: some read it from the secrets (slack url), some only from
-// the plain settings (webhook url), and json.Unmarshal matches keys case-insensitively, with the last
-// one winning. A changed form of any kind therefore counts as a change. Empty values are left out, as the
-// notifiers treat an empty value like a missing one.
+// FieldForms encodes every form of a protected field, for comparison: the plain value as the notifier
+// reads it (see NotifierValue) and the secret values under any letter case of the key (see KeysFold).
+// Comparing all forms does not depend on whether a notifier reads the field from the secrets (slack url)
+// or only from the plain settings (webhook url): a change of any form counts as a change. Empty values
+// are left out, as the notifiers treat an empty value like a missing one.
 func FieldForms(plain, secure []string) string {
 	nonEmpty := func(values []string) []string {
 		out := []string{}
@@ -60,6 +60,27 @@ func FieldForms(plain, secure []string) string {
 	sort.Strings(s)
 	b, _ := json.Marshal(struct{ Plain, Secure []string }{p, s})
 	return string(b)
+}
+
+// NotifierValue returns a top-level string setting the way a notifier reads it. The notifiers decode
+// their settings with json.Unmarshal into a struct, which matches keys ignoring letter case, lets the
+// last key win and skips null. Decoding into a one-field struct with the same json tag gives exactly
+// that value, whatever the request does with letter case, repeated keys or null. Reading the settings
+// into a map instead would differ: there a repeated key with null removes the value.
+func NotifierValue(settings []byte, key string) (string, error) {
+	if len(settings) == 0 {
+		return "", nil
+	}
+	t := reflect.StructOf([]reflect.StructField{{
+		Name: "Value",
+		Type: reflect.TypeOf(""),
+		Tag:  reflect.StructTag(fmt.Sprintf(`json:%q`, key)),
+	}})
+	v := reflect.New(t)
+	if err := json.Unmarshal(settings, v.Interface()); err != nil {
+		return "", err
+	}
+	return v.Elem().Field(0).String(), nil
 }
 
 // KeysFold returns the keys of m that are equal to key, ignoring letter case.

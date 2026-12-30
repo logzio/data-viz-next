@@ -2,7 +2,6 @@
 package notifier
 
 import (
-	"encoding/json"
 	"fmt"
 	"sort"
 
@@ -25,25 +24,22 @@ func (c *alertmanagerCrypto) checkProtectedFields(incoming, saved *definitions.P
 		return nil
 	}
 
-	savedSettings := settingsMap(saved.Settings)
-	incomingSettings := settingsMap(incoming.Settings)
-
-	// Both functions return every form of the field (channels_config.FieldForms): the plain values and
-	// the secret values, under any letter case of the key. The incoming secrets include the saved ones
-	// that the request did not send again, because LoadSecureSettings keeps them.
-	plainValues := func(settings map[string]any, key string) []string {
-		var values []string
-		for _, k := range channels_config.KeysFold(settings, key) {
-			values = append(values, settingString(settings, k))
+	// Both functions return every form of the field (channels_config.FieldForms): the plain value as the
+	// notifier reads it and the secret values, under any letter case of the key. The incoming secrets
+	// include the saved ones that the request did not send again, because LoadSecureSettings keeps them.
+	plainValues := func(settings definitions.RawMessage, key, side string) []string {
+		value, err := channels_config.NotifierValue(settings, key)
+		if err != nil {
+			return []string{fmt.Sprintf("\x00unreadable-%s", side)} // counts as a change
 		}
-		return values
+		return []string{value}
 	}
 	savedValue := func(key string) string {
 		var secure []string
 		for _, k := range channels_config.KeysFold(saved.SecureSettings, key) {
 			secure = append(secure, c.decryptedOrMarker(saved, k, "saved"))
 		}
-		return channels_config.FieldForms(plainValues(savedSettings, key), secure)
+		return channels_config.FieldForms(plainValues(saved.Settings, key, "saved"), secure)
 	}
 	incomingValue := func(key string) string {
 		var secure []string
@@ -55,7 +51,7 @@ func (c *alertmanagerCrypto) checkProtectedFields(incoming, saved *definitions.P
 				secure = append(secure, c.decryptedOrMarker(saved, k, "saved")) // kept from the saved integration
 			}
 		}
-		return channels_config.FieldForms(plainValues(incomingSettings, key), secure)
+		return channels_config.FieldForms(plainValues(incoming.Settings, key, "incoming"), secure)
 	}
 
 	changed := channels_config.ChangedProtectedFields(saved.Type, incoming.Type, savedValue, incomingValue)
@@ -78,25 +74,6 @@ func (c *alertmanagerCrypto) decryptedOrMarker(r *definitions.PostableGrafanaRec
 		return fmt.Sprintf("\x00undecryptable-%s", side)
 	}
 	return value
-}
-
-func settingsMap(raw definitions.RawMessage) map[string]any {
-	m := map[string]any{}
-	if len(raw) > 0 {
-		_ = json.Unmarshal(raw, &m)
-	}
-	return m
-}
-
-func settingString(settings map[string]any, key string) string {
-	switch v := settings[key].(type) {
-	case nil:
-		return ""
-	case string:
-		return v
-	default:
-		return fmt.Sprint(v)
-	}
 }
 
 // LOGZ.IO GRAFANA CHANGE :: End

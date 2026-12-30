@@ -11,6 +11,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
+	"github.com/grafana/grafana/pkg/services/ngalert/notifier/channels_config"
 	"github.com/grafana/grafana/pkg/services/secrets/database"
 	"github.com/grafana/grafana/pkg/services/secrets/manager"
 )
@@ -74,15 +75,33 @@ func TestUpdateContactPoint_ProtectedFields(t *testing.T) {
 			`{"url":"https://new.example.com","username":"user"}`))
 	})
 
-	t.Run("bypass 2: second key URL with another address, password kept: refused", func(t *testing.T) {
+	t.Run("only key URL with another address, password kept: refused", func(t *testing.T) {
 		sut := createContactPointServiceSut(t, secretsService)
 		uid := createWebhook(t, sut)
 
 		err := update(t, sut, uid, "webhook", "webhook receiver",
-			`{"url":"https://old.example.com","URL":"https://attacker.example.com","username":"user","password":"[REDACTED]"}`)
+			`{"URL":"https://attacker.example.com","username":"user","password":"[REDACTED]"}`)
 
 		require.ErrorIs(t, err, ErrValidation)
 		require.ErrorContains(t, err, "url changed")
+	})
+
+	t.Run("second key URL next to url: accepted, and the notifier still reads the old address", func(t *testing.T) {
+		// Provisioning saves the settings re-encoded from a map, with sorted keys, so url comes after URL
+		// and is the value the notifier reads. The attacker address is never used.
+		sut := createContactPointServiceSut(t, secretsService)
+		uid := createWebhook(t, sut)
+
+		require.NoError(t, update(t, sut, uid, "webhook", "webhook receiver",
+			`{"url":"https://old.example.com","URL":"https://attacker.example.com","username":"user","password":"[REDACTED]"}`))
+
+		saved, err := sut.getContactPointDecrypted(context.Background(), 1, uid)
+		require.NoError(t, err)
+		raw, err := saved.Settings.MarshalJSON()
+		require.NoError(t, err)
+		got, err := channels_config.NotifierValue(raw, "url")
+		require.NoError(t, err)
+		require.Equal(t, "https://old.example.com", got)
 	})
 
 	t.Run("slack endpointUrl added, secure url kept: refused", func(t *testing.T) {

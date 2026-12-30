@@ -145,6 +145,14 @@ func TestProcessSecureSettings_ProtectedFields(t *testing.T) {
 			keptSecrets:   []string{"apiKey"},
 		},
 		{
+			// Bypass 3: a repeated key with null. A map would drop the attacker address; the notifier's
+			// struct keeps it, because json.Unmarshal skips null for a string field.
+			name:          "bypass 3: repeated key URL with null, password kept: refused",
+			incoming:      savedIntegration("webhook-uid", "webhook", `{"url":"https://old.example.com","URL":"https://attacker.example.com","URL":null,"username":"user"}`, nil),
+			changedFields: []string{"url"},
+			keptSecrets:   []string{"password"},
+		},
+		{
 			name:     "same address under another letter case, password kept: accepted",
 			incoming: savedIntegration("webhook-uid", "webhook", `{"URL":"https://old.example.com","username":"user"}`, nil),
 		},
