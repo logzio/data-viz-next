@@ -293,6 +293,9 @@ func (s *Service) CallResource(ctx context.Context, req *backend.CallResourceReq
 // data source can produce, so a caller cannot read the mapping of another account.
 func validateResourcePath(p string, ds *es.DatasourceInfo) error {
 	switch p {
+	// The root _mapping and _msearch name no index in the path. For Logz.io data sources the URL points at
+	// query-service, which has no root _mapping route and checks the indices of an _msearch body against the
+	// accounts the caller (user-context) can search.
 	case "", "_msearch", "_mapping", "/_mapping":
 		return nil
 	}
@@ -303,8 +306,13 @@ func validateResourcePath(p string, ds *es.DatasourceInfo) error {
 	}
 	index = strings.TrimPrefix(index, "/")
 
-	if strings.ContainsAny(index, "/*?") || strings.Contains(index, "..") ||
-		!es.IndexMatchesPattern(ds.Interval, ds.Database, index) {
+	// The frontend removes one trailing slash from the configured index before it builds the path.
+	configured := strings.TrimSuffix(ds.Database, "/")
+
+	// No path tricks. Wildcards need no check of their own: the comparison treats them literally, so a "*"
+	// passes only where the configured index has it, which is what the frontend sends for such data sources.
+	if strings.Contains(index, "/") || strings.Contains(index, "..") ||
+		!es.IndexMatchesPattern(ds.Interval, configured, index) {
 		return fmt.Errorf("invalid resource URL: %s", p)
 	}
 	return nil

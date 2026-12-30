@@ -40,6 +40,15 @@ func TestValidateResourcePath(t *testing.T) {
 		{name: "daily index of the data source", ds: daily, path: "logs-2026.12.28/_mapping", allowed: true},
 		{name: "daily index with other prefix", ds: daily, path: "other-2026.12.28/_mapping", allowed: false},
 		{name: "daily index with traversal", ds: daily, path: "logs-2026.12.28/../456/_mapping", allowed: false},
+		// Review: data sources whose configured index has a wildcard keep their field lookup.
+		{name: "wildcard index equal to the configured one", ds: &es.DatasourceInfo{Database: "logs-*"}, path: "logs-*/_mapping", allowed: true},
+		{name: "other index on a wildcard data source", ds: &es.DatasourceInfo{Database: "logs-*"}, path: "logs-x/_mapping", allowed: false},
+		{name: "wildcard on a data source without one", ds: static, path: "12*/_mapping", allowed: false},
+		{name: "daily index whose literal part has a wildcard", ds: &es.DatasourceInfo{Database: "[logs-*-]YYYY.MM.DD", Interval: "Daily"}, path: "logs-*-2026.12.28/_mapping", allowed: true},
+		{name: "daily wildcard literal does not match other text", ds: &es.DatasourceInfo{Database: "[logs-*-]YYYY.MM.DD", Interval: "Daily"}, path: "logs-abc-2026.12.28/_mapping", allowed: false},
+		// Review: the frontend removes a trailing slash from the configured index.
+		{name: "configured index with a trailing slash", ds: &es.DatasourceInfo{Database: "123/"}, path: "123/_mapping", allowed: true},
+		{name: "trailing slash on the configured index does not open other indices", ds: &es.DatasourceInfo{Database: "123/"}, path: "456/_mapping", allowed: false},
 	}
 
 	for _, test := range tt {
