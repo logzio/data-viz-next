@@ -6,12 +6,13 @@ import (
 	"crypto/subtle"
 
 	"github.com/grafana/grafana/pkg/services/authn"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/util/errutil"
 )
 
 // LogzioProxySecretHeader carries the shared secret that grafana-gateway sends with the auth proxy header.
 // Anyone can compute the login in the auth proxy header, so the login alone must not be trusted.
-const LogzioProxySecretHeader = "X-Logz-Grafana-Proxy-Secret"
+const LogzioProxySecretHeader = setting.AuthProxyLogzioSecretHeader
 
 var errInvalidLogzioProxySecret = errutil.Unauthorized("auth-proxy.invalid-secret")
 
