@@ -69,6 +69,12 @@ func (c *Proxy) Name() string {
 }
 
 func (c *Proxy) Authenticate(ctx context.Context, r *authn.Request) (*authn.Identity, error) {
+	// LOGZ.IO GRAFANA CHANGE :: APPZ-4168 - shared secret on the proxy login
+	if !c.hasLogzioProxySecret(r) {
+		return nil, errInvalidLogzioProxySecret.Errorf("missing or invalid auth proxy secret")
+	}
+	// LOGZ.IO GRAFANA CHANGE :: End
+
 	if !c.isAllowedIP(r) {
 		return nil, errNotAcceptedIP.Errorf("request ip is not in the configured accept list")
 	}
