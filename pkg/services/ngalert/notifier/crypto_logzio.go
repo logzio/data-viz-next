@@ -28,21 +28,34 @@ func (c *alertmanagerCrypto) checkProtectedFields(incoming, saved *definitions.P
 	savedSettings := settingsMap(saved.Settings)
 	incomingSettings := settingsMap(incoming.Settings)
 
-	// Both functions return the value the notifier uses: a secure setting wins over a plain one.
-	savedValue := func(key string) string {
-		if _, ok := saved.SecureSettings[key]; ok {
-			return c.decryptedOrMarker(saved, key, "saved")
+	// Both functions return every form of the field (channels_config.FieldForms): the plain values and
+	// the secret values, under any letter case of the key. The incoming secrets include the saved ones
+	// that the request did not send again, because LoadSecureSettings keeps them.
+	plainValues := func(settings map[string]any, key string) []string {
+		var values []string
+		for _, k := range channels_config.KeysFold(settings, key) {
+			values = append(values, settingString(settings, k))
 		}
-		return settingString(savedSettings, key)
+		return values
+	}
+	savedValue := func(key string) string {
+		var secure []string
+		for _, k := range channels_config.KeysFold(saved.SecureSettings, key) {
+			secure = append(secure, c.decryptedOrMarker(saved, k, "saved"))
+		}
+		return channels_config.FieldForms(plainValues(savedSettings, key), secure)
 	}
 	incomingValue := func(key string) string {
-		if _, ok := incoming.SecureSettings[key]; ok {
-			return c.decryptedOrMarker(incoming, key, "incoming")
+		var secure []string
+		for _, k := range channels_config.KeysFold(incoming.SecureSettings, key) {
+			secure = append(secure, c.decryptedOrMarker(incoming, k, "incoming"))
 		}
-		if _, ok := saved.SecureSettings[key]; ok {
-			return c.decryptedOrMarker(saved, key, "saved") // kept from the saved integration
+		for _, k := range channels_config.KeysFold(saved.SecureSettings, key) {
+			if _, sent := incoming.SecureSettings[k]; !sent {
+				secure = append(secure, c.decryptedOrMarker(saved, k, "saved")) // kept from the saved integration
+			}
 		}
-		return settingString(incomingSettings, key)
+		return channels_config.FieldForms(plainValues(incomingSettings, key), secure)
 	}
 
 	changed := channels_config.ChangedProtectedFields(saved.Type, incoming.Type, savedValue, incomingValue)

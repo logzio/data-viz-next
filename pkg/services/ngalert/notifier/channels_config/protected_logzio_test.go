@@ -31,6 +31,16 @@ func TestChangedProtectedFields(t *testing.T) {
 	t.Run("logzio_opsgenie apiUrl is protected", func(t *testing.T) {
 		require.Equal(t, []string{"apiUrl"}, GetProtectedFieldsForContactPointType("logzio_opsgenie"))
 	})
+	t.Run("field forms ignore order but not values", func(t *testing.T) {
+		require.Equal(t, FieldForms([]string{"a", "b"}, nil), FieldForms([]string{"b", "a"}, nil))
+		require.NotEqual(t, FieldForms([]string{"a"}, nil), FieldForms([]string{"a", "b"}, nil))
+		require.NotEqual(t, FieldForms([]string{"a"}, nil), FieldForms(nil, []string{"a"}))
+		require.Equal(t, FieldForms(nil, nil), FieldForms([]string{""}, []string{""}), "empty counts as missing")
+	})
+	t.Run("keys ignoring letter case", func(t *testing.T) {
+		keys := KeysFold(map[string]int{"url": 1, "URL": 2, "Url": 3, "urls": 4}, "url")
+		require.ElementsMatch(t, []string{"url", "URL", "Url"}, keys)
+	})
 	t.Run("error message", func(t *testing.T) {
 		err := SecretReentryRequiredError{Integration: "ops", ChangedFields: []string{"url"}, KeptSecrets: []string{"password", "token"}}
 		require.Equal(t, `integration "ops": url changed, so the saved secret fields password, token must be entered again`, err.Error())

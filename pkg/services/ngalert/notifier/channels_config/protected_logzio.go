@@ -2,6 +2,7 @@
 package channels_config
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -37,9 +38,44 @@ func GetProtectedFieldsForContactPointType(contactPointType string) []string {
 	return protectedFields[contactPointType]
 }
 
+// FieldForms encodes every form of a protected field, for comparison: the plain setting values and the
+// secret values, each under any letter case of the key (see KeysFold). Comparing all forms does not
+// depend on how a notifier reads the field: some read it from the secrets (slack url), some only from
+// the plain settings (webhook url), and json.Unmarshal matches keys case-insensitively, with the last
+// one winning. A changed form of any kind therefore counts as a change. Empty values are left out, as the
+// notifiers treat an empty value like a missing one.
+func FieldForms(plain, secure []string) string {
+	nonEmpty := func(values []string) []string {
+		out := []string{}
+		for _, v := range values {
+			if v != "" {
+				out = append(out, v)
+			}
+		}
+		return out
+	}
+	p := nonEmpty(plain)
+	s := nonEmpty(secure)
+	sort.Strings(p)
+	sort.Strings(s)
+	b, _ := json.Marshal(struct{ Plain, Secure []string }{p, s})
+	return string(b)
+}
+
+// KeysFold returns the keys of m that are equal to key, ignoring letter case.
+func KeysFold[V any](m map[string]V, key string) []string {
+	var keys []string
+	for k := range m {
+		if strings.EqualFold(k, key) {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
 // ChangedProtectedFields returns the protected fields whose value differs between the saved and the
 // incoming integration, sorted. A change of type counts as a change of "type". The value functions
-// return a setting's plain value, from the settings or, for secure fields, the decrypted secret.
+// return the FieldForms of a field.
 func ChangedProtectedFields(savedType, incomingType string, savedValue, incomingValue func(key string) string) []string {
 	if savedType != incomingType {
 		return []string{"type"}

@@ -44,6 +44,8 @@ func TestProcessSecureSettings_ProtectedFields(t *testing.T) {
 		savedIntegration("slack-uid", "slack", `{"recipient":"#alerts"}`, map[string]string{"url": "https://hooks.slack.com/old", "token": "tok"}),
 		savedIntegration("opsgenie-uid", "logzio_opsgenie", `{"apiUrl":"https://api.opsgenie.com/v1/json/logzio"}`, map[string]string{"apiKey": "key"}),
 		savedIntegration("email-uid", "email", `{"addresses":"a@example.com"}`, nil),
+		// A webhook that already holds a secret named url, as step 1 of bypass 1 would leave it.
+		savedIntegration("webhook-securl-uid", "webhook", `{"url":"https://old.example.com"}`, map[string]string{"password": "pw", "url": "https://old.example.com"}),
 	)
 	require.NoError(t, EncryptReceiverConfigs(saved.AlertmanagerConfig.Receivers, func(ctx context.Context, payload []byte) ([]byte, error) {
 		return secretsService.Encrypt(ctx, payload, secrets.WithoutScope())
@@ -113,6 +115,38 @@ func TestProcessSecureSettings_ProtectedFields(t *testing.T) {
 		{
 			name:     "integration without secrets, address changed: accepted",
 			incoming: savedIntegration("email-uid", "email", `{"addresses":"b@example.com"}`, nil),
+		},
+		{
+			// Bypass 1, step 1: the webhook notifier reads url only from the plain settings, so a secret
+			// named url must not hide anything. Adding it is a change of the field.
+			name:          "bypass 1 step 1: secret named url added, password kept: refused",
+			incoming:      savedIntegration("webhook-uid", "webhook", `{"url":"https://old.example.com","username":"user"}`, map[string]string{"url": "https://old.example.com"}),
+			changedFields: []string{"url"},
+			keptSecrets:   []string{"password"},
+		},
+		{
+			// Bypass 1, step 2: the plain url changes while the secret url (and the password) are kept.
+			name:          "bypass 1 step 2: plain url changed, secret url and password kept: refused",
+			incoming:      savedIntegration("webhook-securl-uid", "webhook", `{"url":"https://attacker.example.com"}`, nil),
+			changedFields: []string{"url"},
+			keptSecrets:   []string{"password", "url"},
+		},
+		{
+			// Bypass 2: json.Unmarshal matches keys case-insensitively and the last one wins.
+			name:          "bypass 2: second key URL with another address, password kept: refused",
+			incoming:      savedIntegration("webhook-uid", "webhook", `{"url":"https://old.example.com","URL":"https://attacker.example.com","username":"user"}`, nil),
+			changedFields: []string{"url"},
+			keptSecrets:   []string{"password"},
+		},
+		{
+			name:          "bypass 2: second key APIURL on logzio_opsgenie, apiKey kept: refused",
+			incoming:      savedIntegration("opsgenie-uid", "logzio_opsgenie", `{"apiUrl":"https://api.opsgenie.com/v1/json/logzio","APIURL":"https://attacker.example.com"}`, nil),
+			changedFields: []string{"apiUrl"},
+			keptSecrets:   []string{"apiKey"},
+		},
+		{
+			name:     "same address under another letter case, password kept: accepted",
+			incoming: savedIntegration("webhook-uid", "webhook", `{"URL":"https://old.example.com","username":"user"}`, nil),
 		},
 		{
 			name:     "new integration: accepted",

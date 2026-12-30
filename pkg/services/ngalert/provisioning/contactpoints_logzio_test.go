@@ -74,6 +74,17 @@ func TestUpdateContactPoint_ProtectedFields(t *testing.T) {
 			`{"url":"https://new.example.com","username":"user"}`))
 	})
 
+	t.Run("bypass 2: second key URL with another address, password kept: refused", func(t *testing.T) {
+		sut := createContactPointServiceSut(t, secretsService)
+		uid := createWebhook(t, sut)
+
+		err := update(t, sut, uid, "webhook", "webhook receiver",
+			`{"url":"https://old.example.com","URL":"https://attacker.example.com","username":"user","password":"[REDACTED]"}`)
+
+		require.ErrorIs(t, err, ErrValidation)
+		require.ErrorContains(t, err, "url changed")
+	})
+
 	t.Run("slack endpointUrl added, secure url kept: refused", func(t *testing.T) {
 		sut := createContactPointServiceSut(t, secretsService)
 

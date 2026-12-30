@@ -2,6 +2,7 @@
 package provisioning
 
 import (
+	"fmt"
 	"sort"
 
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
@@ -23,8 +24,21 @@ func checkProtectedFields(saved, incoming apimodels.EmbeddedContactPoint, keptSe
 		return nil
 	}
 
-	savedValue := func(key string) string { return saved.Settings.Get(key).MustString() }
-	incomingValue := func(key string) string { return incoming.Settings.Get(key).MustString() }
+	// Compare every form of the field (channels_config.FieldForms): the values under any letter case of
+	// the key, as the notifiers read the settings with json.Unmarshal, which ignores letter case.
+	// Secrets are part of the settings here: saved holds them decrypted, incoming after the merge.
+	forms := func(cp apimodels.EmbeddedContactPoint) func(string) string {
+		settings := cp.Settings.MustMap()
+		return func(key string) string {
+			var values []string
+			for _, k := range channels_config.KeysFold(settings, key) {
+				values = append(values, fmt.Sprint(settings[k]))
+			}
+			return channels_config.FieldForms(values, nil)
+		}
+	}
+	savedValue := forms(saved)
+	incomingValue := forms(incoming)
 	changed := channels_config.ChangedProtectedFields(saved.Type, incoming.Type, savedValue, incomingValue)
 	if len(changed) == 0 {
 		return nil
