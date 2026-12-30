@@ -44,6 +44,8 @@ func TestProcessSecureSettings_ProtectedFields(t *testing.T) {
 		savedIntegration("slack-uid", "slack", `{"recipient":"#alerts"}`, map[string]string{"url": "https://hooks.slack.com/old", "token": "tok"}),
 		savedIntegration("opsgenie-uid", "logzio_opsgenie", `{"apiUrl":"https://api.opsgenie.com/v1/json/logzio"}`, map[string]string{"apiKey": "key"}),
 		savedIntegration("email-uid", "email", `{"addresses":"a@example.com"}`, nil),
+		// A webhook whose password the user cleared: the UI sends "" and it is saved encrypted.
+		savedIntegration("webhook-emptypw-uid", "webhook", `{"url":"https://old.example.com"}`, map[string]string{"password": ""}),
 		// A webhook that already holds a secret named url, as step 1 of bypass 1 would leave it.
 		savedIntegration("webhook-securl-uid", "webhook", `{"url":"https://old.example.com"}`, map[string]string{"password": "pw", "url": "https://old.example.com"}),
 	)
@@ -107,10 +109,15 @@ func TestProcessSecureSettings_ProtectedFields(t *testing.T) {
 			keptSecrets:   []string{"apiKey"},
 		},
 		{
-			name:          "type changed, saved secret kept: refused",
-			incoming:      savedIntegration("webhook-uid", "slack", `{"recipient":"#alerts","url":"https://attacker.example.com"}`, nil),
-			changedFields: []string{"type"},
-			keptSecrets:   []string{"password"},
+			// Review finding 1: the UI keeps the uid on a type change and sends only the new form's
+			// secrets. The old type's secrets are not carried over, so there is nothing to refuse.
+			name:     "type changed (slack to webhook), old token not sent: accepted",
+			incoming: savedIntegration("slack-uid", "webhook", `{"url":"https://new.example.com"}`, nil),
+		},
+		{
+			// Review finding 2: a cleared (empty) saved secret has nothing to leak.
+			name:     "url changed, saved password is empty: accepted",
+			incoming: savedIntegration("webhook-emptypw-uid", "webhook", `{"url":"https://new.example.com"}`, nil),
 		},
 		{
 			name:     "integration without secrets, address changed: accepted",
@@ -175,6 +182,12 @@ func TestProcessSecureSettings_ProtectedFields(t *testing.T) {
 			require.Equal(t, tc.keptSecrets, reentryErr.KeptSecrets)
 		})
 	}
+
+	t.Run("type change does not carry the saved secrets over", func(t *testing.T) {
+		incoming := savedIntegration("webhook-uid", "slack", `{"recipient":"#alerts","url":"https://attacker.example.com"}`, nil)
+		require.NoError(t, newCrypto().ProcessSecureSettings(context.Background(), 1, receiversOf(incoming)))
+		require.Empty(t, incoming.SecureSettings, "the webhook password must not reach the slack integration")
+	})
 
 	t.Run("accepted update keeps the saved secret", func(t *testing.T) {
 		incoming := savedIntegration("webhook-uid", "webhook", `{"url":"https://old.example.com","username":"other"}`, nil)

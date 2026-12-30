@@ -16,9 +16,15 @@ import (
 func (c *alertmanagerCrypto) checkProtectedFields(incoming, saved *definitions.PostableGrafanaReceiver) error {
 	var kept []string
 	for key := range saved.SecureSettings {
-		if _, ok := incoming.SecureSettings[key]; !ok {
-			kept = append(kept, key)
+		if _, ok := incoming.SecureSettings[key]; ok {
+			continue
 		}
+		// An empty saved secret (the user cleared it) has nothing to leak. A secret that cannot be
+		// decrypted still counts as kept.
+		if value, err := c.getDecryptedSecret(saved, key); err == nil && value == "" {
+			continue
+		}
+		kept = append(kept, key)
 	}
 	if len(kept) == 0 {
 		return nil

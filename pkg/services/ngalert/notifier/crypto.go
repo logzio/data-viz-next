@@ -112,6 +112,11 @@ func (c *alertmanagerCrypto) LoadSecureSettings(ctx context.Context, orgId int64
 			}
 
 			// LOGZ.IO GRAFANA CHANGE :: APPZ-4222 - re-enter secrets when a contact point address changes (CVE-2025-12141)
+			// The saved secrets belong to the saved type. When the type changes, do not carry them over: the
+			// new integration gets only the secrets sent in the request, as the UI starts a new form then.
+			if gr.Type != cgmr.Type {
+				continue
+			}
 			if err := c.checkProtectedFields(gr, cgmr); err != nil {
 				return err
 			}
