@@ -192,6 +192,11 @@ func WithAuthHTTPHeaders(ctx context.Context, cfg *setting.Cfg) context.Context 
 	// remove X-Grafana-Device-Id as it is only used for auth in authn clients.
 	list.Items = append(list.Items, "X-Grafana-Device-Id")
 
+	// LOGZ.IO GRAFANA CHANGE :: APPZ-4168 - never forward the auth proxy shared secret to a data source or plugin.
+	// Added whether auth proxy is enabled or not: nothing downstream needs it.
+	list.Items = append(list.Items, setting.AuthProxyLogzioSecretHeader)
+	// LOGZ.IO GRAFANA CHANGE :: End
+
 	// if jwt is enabled we add it to the list. We can ignore in case it is set to Authorization
 	if cfg.JWTAuth.Enabled && cfg.JWTAuth.HeaderName != "" && cfg.JWTAuth.HeaderName != "Authorization" {
 		list.Items = append(list.Items, cfg.JWTAuth.HeaderName)
