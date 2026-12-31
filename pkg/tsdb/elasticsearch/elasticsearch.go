@@ -26,6 +26,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	es "github.com/grafana/grafana/pkg/tsdb/elasticsearch/client"
+	"github.com/grafana/grafana/pkg/util" // LOGZ.IO GRAFANA CHANGE :: APPZ-4235 - refuse data source paths that leave the data source's address
 )
 
 var eslog = log.New("tsdb.elasticsearch")
@@ -216,6 +217,7 @@ func (s *Service) CallResource(ctx context.Context, req *backend.CallResourceReq
 	esUrl, err := createElasticsearchURL(req, ds)
 	if err != nil {
 		logger.Error("Failed to create request url", "error", err, "url", ds.URL, "path", req.Path)
+		return err // LOGZ.IO GRAFANA CHANGE :: APPZ-4235 - do not continue with a nil URL
 	}
 
 	request, err := http.NewRequestWithContext(ctx, req.Method, esUrl.String(), bytes.NewBuffer(req.Body))
@@ -280,6 +282,12 @@ func (s *Service) CallResource(ctx context.Context, req *backend.CallResourceReq
 }
 
 func createElasticsearchURL(req *backend.CallResourceRequest, ds *es.DatasourceInfo) (*url.URL, error) {
+	// LOGZ.IO GRAFANA CHANGE :: APPZ-4235 - path.Join below resolves "..", which could leave the data source's
+	// address (it ends with the account id), so refuse such a path.
+	if util.HasDotSegment(req.Path) {
+		return nil, fmt.Errorf("invalid resource path %q: . and .. segments are not allowed", req.Path)
+	}
+	// LOGZ.IO GRAFANA CHANGE :: End
 	esUrl, err := url.Parse(ds.URL)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse data source URL: %s, error: %w", ds.URL, err)

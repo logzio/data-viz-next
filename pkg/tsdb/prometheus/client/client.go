@@ -3,6 +3,7 @@ package client
 import (
 	"bytes"
 	"context"
+	"fmt"                                     // LOGZ.IO GRAFANA CHANGE :: APPZ-4235 - refuse data source paths that leave the data source's address
 	m "github.com/grafana/grafana/pkg/models" // LOGZ.IO GRAFANA CHANGE :: DEV-43889 - Add headers for logzio datasources support
 	"io"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 
 	"github.com/grafana/grafana/pkg/tsdb/prometheus/models"
+	"github.com/grafana/grafana/pkg/util" // LOGZ.IO GRAFANA CHANGE :: APPZ-4235 - refuse data source paths that leave the data source's address
 )
 
 type doer interface {
@@ -130,6 +132,12 @@ func (c *Client) createQueryRequest(ctx context.Context, endpoint string, qv map
 }
 
 func (c *Client) createUrl(endpoint string, qs map[string]string) (*url.URL, error) {
+	// LOGZ.IO GRAFANA CHANGE :: APPZ-4235 - path.Join below resolves "..", which could leave the data source's
+	// address (it ends with the account id), so refuse such an endpoint.
+	if util.HasDotSegment(endpoint) {
+		return nil, fmt.Errorf("invalid endpoint path %q: . and .. segments are not allowed", endpoint)
+	}
+	// LOGZ.IO GRAFANA CHANGE :: End
 	finalUrl, err := url.ParseRequestURI(c.baseUrl)
 	if err != nil {
 		return nil, err
