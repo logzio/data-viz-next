@@ -30,6 +30,9 @@ func TestOSSPluginRequestValidator_DotSegments(t *testing.T) {
 		{"http://grafana/api/datasources/uid/u/resources/123%2f..%2f456/_mapping", true},
 		{"http://grafana/api/datasources/proxy/uid/u/..%5c456/api/v1/query", true},
 		{"http://grafana/api/datasources/proxy/uid/u/..;x/456/api/v1/query", true},
+		// Review: an invalid escape elsewhere in the path must not hide a double-encoded "..".
+		{"http://grafana/api/datasources/uid/u/resources/%252e%252e/456/api/v1/labels/%25zz", true},
+		{"http://grafana/api/datasources/uid/u/resources/api/v1/label/job/values/100%25", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.url, func(t *testing.T) {
