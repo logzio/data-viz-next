@@ -213,9 +213,17 @@ func (s *Service) CallResource(ctx context.Context, req *backend.CallResourceReq
 		return err
 	}
 
+	// LOGZ.IO GRAFANA CHANGE :: APPZ-4201 - permit _mapping only for the index of the data source
+	if err := validateResourcePath(req.Path, ds); err != nil {
+		logger.Warn("Refused resource path", "path", req.Path, "datasourceIndex", ds.Database, "interval", ds.Interval)
+		return err
+	}
+	// LOGZ.IO GRAFANA CHANGE :: End
+
 	esUrl, err := createElasticsearchURL(req, ds)
 	if err != nil {
 		logger.Error("Failed to create request url", "error", err, "url", ds.URL, "path", req.Path)
+		return err // LOGZ.IO GRAFANA CHANGE :: APPZ-4201 - do not continue with a nil URL
 	}
 
 	request, err := http.NewRequestWithContext(ctx, req.Method, esUrl.String(), bytes.NewBuffer(req.Body))
@@ -278,6 +286,39 @@ func (s *Service) CallResource(ctx context.Context, req *backend.CallResourceReq
 		Body:    body,
 	})
 }
+
+// LOGZ.IO GRAFANA CHANGE :: APPZ-4201 - permit _mapping only for the index of the data source
+// validateResourcePath permits the empty path, _msearch and the root _mapping.
+// It permits <index>/_mapping only if <index> is a name the index pattern of the
+// data source can produce, so a caller cannot read the mapping of another account.
+func validateResourcePath(p string, ds *es.DatasourceInfo) error {
+	switch p {
+	// The root _mapping and _msearch name no index in the path. For Logz.io data sources the URL points at
+	// query-service, which has no root _mapping route and checks the indices of an _msearch body against the
+	// accounts the caller (user-context) can search.
+	case "", "_msearch", "_mapping", "/_mapping":
+		return nil
+	}
+
+	index, ok := strings.CutSuffix(p, "/_mapping")
+	if !ok {
+		return fmt.Errorf("invalid resource URL: %s", p)
+	}
+	index = strings.TrimPrefix(index, "/")
+
+	// The frontend removes one trailing slash from the configured index before it builds the path.
+	configured := strings.TrimSuffix(ds.Database, "/")
+
+	// No path tricks. Wildcards need no check of their own: the comparison treats them literally, so a "*"
+	// passes only where the configured index has it, which is what the frontend sends for such data sources.
+	if strings.Contains(index, "/") || strings.Contains(index, "..") ||
+		!es.IndexMatchesPattern(ds.Interval, configured, index) {
+		return fmt.Errorf("invalid resource URL: %s", p)
+	}
+	return nil
+}
+
+// LOGZ.IO GRAFANA CHANGE :: End
 
 func createElasticsearchURL(req *backend.CallResourceRequest, ds *es.DatasourceInfo) (*url.URL, error) {
 	esUrl, err := url.Parse(ds.URL)
