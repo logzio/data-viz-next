@@ -93,7 +93,8 @@ export const pointerMoveListener = (evt: MapBrowserEvent<MouseEvent>, panel: Geo
     {
       layerFilter: (l) => {
         const hoverLayerState = getMapLayerState(l);
-        return hoverLayerState?.options?.tooltip !== false;
+        // LOGZ.IO GRAFANA CHANGE :: No tooltip for the base map (oiq-project#1670)
+        return !hoverLayerState?.isBasemap && hoverLayerState?.options?.tooltip !== false;
       },
     }
   );
