@@ -88,6 +88,29 @@ COPY ${GRAFANA_TGZ} /tmp/grafana.tar.gz
 # add -v to make tar print every file it extracts
 RUN tar x -z -f /tmp/grafana.tar.gz --strip-components=1
 
+# LOGZ.IO GRAFANA CHANGE :: Plugins, pinned, one folder per role (oiq-project#1646)
+FROM --platform=${JS_PLATFORM} ${JS_IMAGE} as plugins
+
+WORKDIR /zips
+
+ADD --checksum=sha256:2f1ba0edd2f7dc8e550edc04e5c64b6ba2f208e305db8e044d863f391be77537 https://grafana.com/api/plugins/grafana-polystat-panel/versions/2.1.16/download polystat-2.1.16.zip
+ADD --checksum=sha256:81b303da8f00d98619ce4a58897364bfc3a3f79f113f8edf2fa0d78f5481605d https://grafana.com/api/plugins/grafana-polystat-panel/versions/1.2.6/download polystat-1.2.6.zip
+ADD --checksum=sha256:8ffe4098cda621d387340e3840df18872b2b68e08a078e6d37b7f478076ee9e8 https://grafana.com/api/plugins/innius-video-panel/versions/1.0.7/download video-1.0.7.zip
+ADD --checksum=sha256:fe582c74110bf477495f55f5432d131c1958754508f1246d805d568a0d4ab699 https://grafana.com/api/plugins/grafana-worldmap-panel/versions/1.0.6/download worldmap-1.0.6.zip
+# 5.7.0 is the last dynamictext release that supports Grafana 10
+ADD --checksum=sha256:1d89928f70d47433399be0ff9d734698fd98a6c9634bcf7990e97e2a2d59cfcf https://grafana.com/api/plugins/marcusolsson-dynamictext-panel/versions/5.7.0/download dynamictext-5.7.0.zip
+ADD --checksum=sha256:5365e8c6df51432b4b1c7dcdb8fb533410d7802e757c1fa58d7f4f659f289366 https://grafana.com/api/plugins/agenty-flowcharting-panel/versions/0.9.1/download flowcharting-0.9.1.zip
+
+RUN set -e; \
+    install_plugins() { \
+      dir="/plugins/$1"; shift; \
+      mkdir -p "$dir"; \
+      for zip in "$@"; do unzip -q "$zip.zip" -d "$dir"; done; \
+    }; \
+    install_plugins ui polystat-2.1.16 video-1.0.7; \
+    install_plugins alerts-evaluator flowcharting-0.9.1 polystat-1.2.6 worldmap-1.0.6 dynamictext-5.7.0; \
+    chmod -R a+rX,go-w /plugins
+
 # helpers for COPY --from
 FROM ${GO_SRC} as go-src
 FROM ${JS_SRC} as js-src
@@ -176,6 +199,9 @@ COPY --from=go-src /tmp/grafana/LICENSE ./
 
 COPY custom.ini conf/custom.ini
 RUN cp "$GF_PATHS_HOME/conf/custom.ini" "$GF_PATHS_CONFIG"
+
+# LOGZ.IO GRAFANA CHANGE :: Not loaded until GF_PATHS_PLUGINS points at one of these folders
+COPY --from=plugins /plugins /usr/share/grafana-plugins
 
 EXPOSE 3333
 
