@@ -107,7 +107,7 @@ RUN set -e; \
       mkdir -p "$dir"; \
       for zip in "$@"; do unzip -q "$zip.zip" -d "$dir"; done; \
     }; \
-    install_plugins ui polystat-2.1.16 video-1.0.7 worldmap-1.0.6 dynamictext-5.7.0; \
+    install_plugins ui polystat-2.1.16 video-1.0.7; \
     install_plugins alerts-evaluator flowcharting-0.9.1 polystat-1.2.6 worldmap-1.0.6 dynamictext-5.7.0; \
     chmod -R a+rX,go-w /plugins
 
