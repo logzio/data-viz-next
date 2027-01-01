@@ -11,6 +11,7 @@ export function getLayersExtent(
   layer: string | undefined
 ): Extent {
   return layers
+    .filter((l) => !l.isBasemap) // LOGZ.IO GRAFANA CHANGE :: Fit to the data layers only (oiq-project#1670)
     .filter((l) => l.layer instanceof VectorLayer || l.layer instanceof LayerGroup)
     .flatMap((ll) => {
       const l = ll.layer;
