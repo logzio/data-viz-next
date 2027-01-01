@@ -16,6 +16,7 @@ import (
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 
+	"github.com/grafana/grafana/pkg/models" // LOGZ.IO GRAFANA CHANGE :: DEV-43889 - Add headers for logzio datasources support
 	"github.com/grafana/grafana/pkg/tsdb/prometheus/client"
 	"github.com/grafana/grafana/pkg/tsdb/prometheus/instrumentation"
 	"github.com/grafana/grafana/pkg/tsdb/prometheus/querydata"
@@ -94,6 +95,12 @@ func (s *Service) QueryData(ctx context.Context, req *backend.QueryDataRequest) 
 }
 
 func (s *Service) CallResource(ctx context.Context, req *backend.CallResourceRequest, sender backend.CallResourceResponseSender) error {
+	// LOGZ.IO GRAFANA CHANGE :: DEV-43889 - Add headers for logzio datasources support
+	ctx = models.WithLogzHeaders(ctx, req.GetHTTPHeaders())
+	// It is sent as User-Context, so don't forward the encoded copy too.
+	req.DeleteHTTPHeader("X-Logz-Query-Context")
+	// LOGZ.IO GRAFANA CHANGE :: End
+
 	i, err := s.getInstance(ctx, req.PluginContext)
 	if err != nil {
 		return err
