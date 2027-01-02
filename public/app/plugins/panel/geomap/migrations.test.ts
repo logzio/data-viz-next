@@ -61,6 +61,7 @@ describe('Worldmap Migrations', () => {
                 "showLegend": true,
                 "style": {
                   "color": {
+                    "field": "Total",
                     "fixed": "dark-green",
                   },
                   "opacity": 0.4,
@@ -71,6 +72,7 @@ describe('Worldmap Migrations', () => {
                     "mode": "mod",
                   },
                   "size": {
+                    "field": "Total",
                     "fixed": 5,
                     "max": 30,
                     "min": 2,
@@ -124,6 +126,38 @@ describe('Worldmap Migrations', () => {
         ],
       }
     `);
+  });
+
+  const convert = (changes: object) => {
+    const panel = {} as PanelModel;
+    const old = { angular: { ...simpleWorldmapConfig, ...changes } };
+    const options = mapPanelChangedHandler(panel, 'grafana-worldmap-panel', old, prevFieldConfig);
+    return { style: options.layers[0].config.style, thresholds: panel.fieldConfig.defaults.thresholds };
+  };
+
+  it('links marker color and size to the reduced value', () => {
+    const { style } = convert({ valueName: 'current', circleMinSize: '13', circleMaxSize: '13' });
+    expect(style.color.field).toBe('Last *');
+    expect(style.size).toEqual({ field: 'Last *', fixed: 5, min: 13, max: 13 });
+  });
+
+  it('reads empty thresholds as 0', () => {
+    const { style, thresholds } = convert({ thresholds: '', colors: ['#3274D9', '#73BF69'] });
+    expect(style.color.field).toBe('Total');
+    expect(thresholds?.steps).toEqual([
+      { value: -Infinity, color: '#3274D9' },
+      { value: 0, color: '#73BF69' },
+    ]);
+  });
+
+  it('keeps the fixed color without thresholds', () => {
+    const { style, thresholds } = convert({ thresholds: undefined });
+    expect(style.color.field).toBeUndefined();
+    expect(thresholds).toBeUndefined();
+  });
+
+  it('uses the worldmap default when the max size is empty', () => {
+    expect(convert({ circleMaxSize: '' }).style.size.max).toBe(30);
   });
 });
 

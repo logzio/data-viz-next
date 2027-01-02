@@ -73,10 +73,7 @@ export function worldmapToGeomapOptions(angular: any): {
 
   // Set the markers range
   const style = markersLayer.config!.style;
-  v = asNumber(angular.circleMaxSize);
-  if (v) {
-    style.size!.max = v;
-  }
+  style.size!.max = asNumber(angular.circleMaxSize) || 30; // worldmap default
   v = asNumber(angular.circleMinSize);
   if (v) {
     style.size!.min = v;
@@ -91,6 +88,7 @@ export function worldmapToGeomapOptions(angular: any): {
         reducers: [reducer.id],
       },
     };
+    style.size!.field = reducer.name; // the column name after the reduce transformation
 
     switch (angular.locationData) {
       case 'countries':
@@ -112,8 +110,8 @@ export function worldmapToGeomapOptions(angular: any): {
     }
   }
 
-  // Convert thresholds and color values
-  if (angular.thresholds && angular.colors) {
+  // Convert thresholds and color values (worldmap reads empty thresholds as 0)
+  if (typeof angular.thresholds === 'string' && angular.colors) {
     const levels = angular.thresholds.split(',').map((strVale: string) => {
       return Number(strVale.trim());
     });
@@ -133,6 +131,7 @@ export function worldmapToGeomapOptions(angular: any): {
       mode: ThresholdsMode.Absolute,
       steps: thresholds,
     };
+    style.color!.field = style.size!.field;
   }
 
   v = asNumber(angular.initialZoom);
