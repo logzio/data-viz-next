@@ -155,6 +155,10 @@ describe('Worldmap Migrations', () => {
     expect(style.color.field).toBeUndefined();
     expect(thresholds).toBeUndefined();
   });
+
+  it('uses the worldmap default when the max size is empty', () => {
+    expect(convert({ circleMaxSize: '' }).style.size.max).toBe(30);
+  });
 });
 
 const simpleWorldmapConfig = {
