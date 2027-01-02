@@ -83,6 +83,7 @@ export function worldmapToGeomapOptions(angular: any): {
   }
 
   let xform: DataTransformerConfig | undefined = undefined;
+  let valueField: string | undefined = undefined;
   const reducer = fieldReducers.getIfExists(angular.valueName);
   if (reducer && angular.locationData?.length) {
     xform = {
@@ -91,6 +92,8 @@ export function worldmapToGeomapOptions(angular: any): {
         reducers: [reducer.id],
       },
     };
+    valueField = reducer.name; // the reduce transformation names its column after the reducer
+    style.size!.field = valueField;
 
     switch (angular.locationData) {
       case 'countries':
@@ -112,8 +115,8 @@ export function worldmapToGeomapOptions(angular: any): {
     }
   }
 
-  // Convert thresholds and color values
-  if (angular.thresholds && angular.colors) {
+  // Convert thresholds and color values (worldmap reads empty thresholds as 0)
+  if (typeof angular.thresholds === 'string' && angular.colors) {
     const levels = angular.thresholds.split(',').map((strVale: string) => {
       return Number(strVale.trim());
     });
@@ -133,6 +136,9 @@ export function worldmapToGeomapOptions(angular: any): {
       mode: ThresholdsMode.Absolute,
       steps: thresholds,
     };
+    if (valueField) {
+      style.color!.field = valueField;
+    }
   }
 
   v = asNumber(angular.initialZoom);
