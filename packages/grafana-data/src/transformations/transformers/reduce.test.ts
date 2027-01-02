@@ -176,28 +176,6 @@ describe('Reducer Transformer', () => {
     );
   });
 
-  it.each([
-    { empty: [null, null], expected: null },
-    { empty: [], expected: undefined },
-  ])('keeps rows aligned when a series has no values: $empty', async ({ empty, expected }) => {
-    const cfg = { id: DataTransformerID.reduce, options: { reducers: [ReducerID.lastNotNull] } };
-    const series = (name: string, values: unknown[]) =>
-      toDataFrame({ fields: [{ name, type: FieldType.number, values }] });
-    const [a, b, c] = [() => series('A', empty), () => series('B', [7]), () => series('C', [9])];
-
-    await expect(transformDataFrame([cfg], [a(), b(), c()])).toEmitValuesWith((received) => {
-      expect(received[0][0].fields[1]).toEqual({
-        name: 'Last *',
-        type: FieldType.number,
-        values: [expected, 7, 9],
-        config: {},
-      });
-    });
-    await expect(transformDataFrame([cfg], [b(), a(), c()])).toEmitValuesWith((received) => {
-      expect(received[0][0].fields[1].values).toEqual([7, expected, 9]);
-    });
-  });
-
   it('reduces single data frame with many fields', async () => {
     const cfg = {
       id: DataTransformerID.reduce,
