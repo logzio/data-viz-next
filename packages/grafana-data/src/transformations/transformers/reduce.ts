@@ -188,9 +188,15 @@ export function mergeResults(data: DataFrame[]): DataFrame | undefined {
       for (let fieldIndex = 0; fieldIndex < series.fields.length; fieldIndex++) {
         const field = series.fields[fieldIndex];
         const isFirstField = baseIndex === 0 && fieldIndex === 0;
-        const isSameField = baseField.type === field.type && baseField.name === field.name;
+        // the type stays "other" when a series has no values to guess it from
+        const isSameType =
+          baseField.type === field.type || baseField.type === FieldType.other || field.type === FieldType.other;
+        const isSameField = isSameType && baseField.name === field.name;
 
         if (isFirstField || isSameField) {
+          if (baseField.type === FieldType.other) {
+            baseField.type = field.type;
+          }
           const baseValues = baseField.values;
           const values = field.values;
           baseField.values = baseValues.concat(values);
